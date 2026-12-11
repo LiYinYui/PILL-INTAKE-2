@@ -3,6 +3,7 @@
 
 const burgerButton = document.getElementById("burgerBtn");
 const navigation = document.getElementById("nav");
+let displayedDate = document.documentElement.dataset.currentDate || "";
 
 // Открываем и закрываем мобильное меню.
 if (burgerButton && navigation) {
@@ -53,6 +54,13 @@ function updatePage(newPage) {
         if (heading) {
             heading.insertAdjacentElement("afterend", nextMessages);
         }
+    }
+
+    // Обновляем дату, которую сервер передал вместе со страницей.
+    const nextDate = newPage.documentElement.dataset.currentDate;
+    if (nextDate) {
+        displayedDate = nextDate;
+        document.documentElement.dataset.currentDate = nextDate;
     }
 
     // Обновляем тему, не перезагружая страницу.
@@ -148,17 +156,28 @@ window.addEventListener("popstate", async function () {
     }
 });
 
-// В полночь обновляем страницу, чтобы Python начал новый день приёмов.
-// Если сайт закрыт в это время, счётчики сбросятся при следующем открытии.
-function refreshAtMidnight() {
-    const now = new Date();
-    const midnight = new Date(now);
-    midnight.setHours(24, 0, 0, 0);
-    const millisecondsUntilMidnight = midnight.getTime() - now.getTime();
+// Проверяю дату по времени сервера, а не по часовому поясу компьютера.
+// Благодаря этому сброс срабатывает в полночь по времени Тюмени даже на хостинге.
+async function checkCurrentDate() {
+    const dateUrl = document.documentElement.dataset.dateUrl;
 
-    setTimeout(function () {
-        location.reload();
-    }, millisecondsUntilMidnight + 1000);
+    if (!dateUrl) return;
+
+    try {
+        const response = await fetch(dateUrl, { cache: "no-store" });
+        if (!response.ok) throw new Error("Не удалось проверить дату");
+
+        const serverDate = (await response.text()).trim();
+        if (displayedDate && serverDate !== displayedDate) {
+            location.reload();
+            return;
+        }
+    } catch (error) {
+        console.error("Не удалось проверить текущую дату:", error);
+    }
+
+    // Повторяю проверку раз в 30 секунд, пока страница открыта.
+    setTimeout(checkCurrentDate, 30000);
 }
 
-refreshAtMidnight();
+checkCurrentDate();
